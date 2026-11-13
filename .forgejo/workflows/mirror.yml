@@ -16,6 +16,16 @@
 # mirror is where they run. Pruning only .forgejo keeps `git merge upstream/main`
 # clean.
 #
+# The clone below is anonymous, so the repository must be PUBLIC on Forgejo; on
+# a private repository this job fails at the clone (seen 2026-10-29 on
+# epub-shrink, which was born private via push-to-create). CrossInk came out
+# public from push-to-create on 2026-11-13, so it is fine as created.
+#
+# The clone is not recursive and does not need to be: filter-repo preserves the
+# freeink-sdk and assets/tabler-icons gitlinks untouched, and .gitmodules
+# already points at github.com/pillarsdotnet/freeink-sdk, so the submodules
+# resolve on the mirror as they do here.
+#
 # This file lives in .forgejo/workflows, which GitHub never reads - and the
 # github branch carries no .forgejo at all - so the mirror cannot loop.
 #

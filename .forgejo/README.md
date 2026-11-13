@@ -38,12 +38,20 @@ push fails.
 
 ## Secrets and variables
 
-Set as **user-level** Actions secrets so every repository sees them.
+`MIRROR_TOKEN` is a **user-level** Actions secret shared by every repository
+here, so this one inherits it as created — there is nothing to add per-repo.
+The same two names are used by `epub-shrink`, `python-mashumaro` and
+`kubuntu_bootstrap_ansible`, the other repositories that mirror without
+publishing to the Debian registry.
 
 | Name | Scope | Used by |
 | --- | --- | --- |
-| `MIRROR_TOKEN` | GitHub token, `repo` + `workflow` | `mirror.yml` |
+| `MIRROR_TOKEN` | GitHub token, `repo` + `workflow`; user-level | `mirror.yml` |
 | `GITHUB_TOKEN` | provided by the runner | both |
+
+`REGISTRY_TOKEN` is deliberately absent: that is for the repositories that
+upload Debian packages, and CrossInk publishes firmware to its own Forgejo
+releases instead.
 
 `firmware.yml` needs no token of its own: the release upload uses the job's own
 `GITHUB_TOKEN` against this instance's API.
