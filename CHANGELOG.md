@@ -88,6 +88,7 @@
 
 ### Changed
 
+- Built on Arduino-ESP32 3.3.12 and ESP-IDF 5.5.5 (pioarduino platform 55.03.312-1), up from Arduino-ESP32 3.3.7 and ESP-IDF 5.5.2.
 - SD fonts containing both BMP and supplementary Unicode ranges use less resident lookup-table memory, and TTF fonts validate faster while preserving font integrity checks.
 - English is the only built-in interface language. Other languages are included in a separate release download and installed through Language settings.
 - Display → Hide Battery % is replaced by the Battery option in each status bar's settings; existing choices carry over.
