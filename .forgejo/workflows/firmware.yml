@@ -1,0 +1,176 @@
+# Copyright (c) 2026 Robert August Vincent II <pillarsdotnet@gmail.com>
+# Co-author: Claude Code.
+# Build the installable firmware for every hardware target and host it on this
+# Forgejo instance: a build artifact on each push to main, and a Forgejo
+# release with the .bin files attached when a v* tag is pushed.
+#
+# This duplicates .github/workflows/ci.yml and release.yml on purpose rather
+# than replacing them. Those are upstream's files and must keep merging
+# cleanly; this one lives in .forgejo, which GitHub never reads, so the two
+# never collide and the mirror cannot trigger it.
+#
+# VERSION PAIRING - read before changing either pin. platform-espressif32 and
+# PlatformIO Core each declare their own tool-scons, into the SAME
+# packages/tool-scons directory, and a mismatch makes them overwrite each other
+# until the directory is left unusable and the link step dies with
+# "No module named 'SCons.Tool.FortranCommon'":
+#
+#     core 6.1.19  -> scons-local-4.8.1   (4.40801.0)   | platform 55.03.37    -> 4.40801.0
+#     core 6.2.0   -> scons-local-4.11.1  (4.41101.0)   | platform 55.03.312-1 -> 4.41101.0
+#
+# So CORE_VERSION here must stay paired with the platform pinned in
+# platformio.ini [base]. See pioarduino/platform-espressif32 issues #529, #526.
+#
+# The container is the real Ubuntu series image rather than a runner image,
+# because the build needs Python 3.14 to match upstream CI. Those images carry
+# no node, so the checkout is plain git and the release upload is curl against
+# the Forgejo API, as in the packaging repositories here.
+#
+# Needs no extra secret: the release upload uses the job's own GITHUB_TOKEN.
+name: Firmware
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "site/**"
+      - ".github/**"
+  workflow_dispatch:
+
+env:
+  # Keep paired with the platform pin in platformio.ini - see above.
+  CORE_VERSION: "6.2.0"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - environment: default
+            firmware: firmware-x3-x4
+          - environment: sticky
+            firmware: firmware-sticky
+          - environment: x4-pro
+            firmware: firmware-x4-pro
+          - environment: x4-classic
+            firmware: firmware-x4-classic
+    runs-on: docker
+    container:
+      image: ubuntu:26.10
+    steps:
+      - name: Install build prerequisites
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            git ca-certificates curl python3 python3-pip python3-venv xz-utils
+
+      - name: Clone
+        run: |
+          git clone --branch "$GITHUB_REF_NAME" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" src
+          cd src
+          git checkout "$GITHUB_SHA"
+          git config --global --add safe.directory "$PWD"
+          git submodule update --init --recursive
+
+      - name: Install PlatformIO Core
+        run: |
+          python3 -m pip install --break-system-packages -U \
+            "https://github.com/pioarduino/platformio-core/archive/refs/tags/v${CORE_VERSION}.zip"
+          pio --version
+
+      - name: Pin the same core inside the platform penv
+        working-directory: src
+        env:
+          PIO_ENV: ${{ matrix.environment }}
+        run: |
+          set -euo pipefail
+          # custom_sdkconfig runs a nested `pio run` from ~/.platformio/penv.
+          # Keep that core on the same version as the outer core, or the nested
+          # build resolves a different tool-scons than this one.
+          pio pkg install -e "$PIO_ENV"
+          ~/.platformio/penv/bin/python -m pip install -U "pioarduino==${CORE_VERSION}"
+          ~/.platformio/penv/bin/pio --version
+
+      - name: Build ${{ matrix.environment }}
+        working-directory: src
+        run: pio run -j1 -e "${{ matrix.environment }}"
+
+      - name: Collect the firmware image
+        working-directory: src
+        run: |
+          set -euo pipefail
+          mkdir -p ../out
+          # rename_firmware.py names the image per build kind
+          # (firmware-<type>-v<version>.bin for a release, -RC for a candidate),
+          # so glob rather than assume one of them.
+          found=0
+          for f in ".pio/build/${{ matrix.environment }}"/firmware-*.bin; do
+            [ -e "$f" ] || continue
+            cp -v "$f" ../out/
+            found=1
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "No firmware-*.bin produced for ${{ matrix.environment }}" >&2
+            ls -la ".pio/build/${{ matrix.environment }}" >&2
+            exit 1
+          fi
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.environment }}
+          path: out/*.bin
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: docker
+    container:
+      image: ubuntu:26.10
+    steps:
+      - name: Install prerequisites
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            ca-certificates curl jq
+
+      - name: Download firmware artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: firmware-*
+          merge-multiple: true
+          path: out
+
+      - name: Create the release and attach the images
+        env:
+          FORGEJO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          api="$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY/releases"
+          tag="$GITHUB_REF_NAME"
+
+          # Reuse the release if the tag was already published, so a re-run
+          # attaches to it instead of failing.
+          id="$(curl -sSf -H "Authorization: token $FORGEJO_TOKEN" \
+                  "$api/tags/$tag" 2>/dev/null | jq -r '.id // empty')"
+          if [ -z "$id" ]; then
+            id="$(curl -sSf -X POST -H "Authorization: token $FORGEJO_TOKEN" \
+                    -H 'Content-Type: application/json' \
+                    -d "$(jq -n --arg t "$tag" \
+                          '{tag_name:$t, name:$t, draft:false, prerelease:false}')" \
+                    "$api" | jq -r '.id')"
+          fi
+          echo "release id=$id"
+
+          for f in out/*.bin; do
+            echo "attaching $(basename "$f")"
+            curl -sSf -X POST -H "Authorization: token $FORGEJO_TOKEN" \
+              -F "attachment=@${f}" \
+              "$api/$id/assets?name=$(basename "$f")" >/dev/null
+          done

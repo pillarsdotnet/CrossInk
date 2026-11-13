@@ -1,0 +1,72 @@
+# Copyright (c) 2026 Robert August Vincent II <pillarsdotnet@gmail.com>
+# Co-author: Claude Code.
+# Rebuild the github branch from every main update - the same history with the
+# .forgejo directory pruned out of every commit - and push it to main on the
+# GitHub copy, which is a read-only mirror now that development happens on
+# Forgejo. git filter-repo is deterministic, so each run rewrites the
+# already-mirrored commits to identical hashes and only appends the new ones,
+# so both pushes stay plain fast-forwards. Commits that only touched .forgejo
+# come out empty and are pruned, so they never reach GitHub at all. A stray
+# commit made directly on GitHub makes the mirror push fail loudly; it has to
+# be cherry-picked onto main here, not merged.
+#
+# Unlike the packaging repositories here, CrossInk is a FORK of an active
+# upstream, so .github is deliberately NOT pruned: those workflows are
+# upstream's, they must survive an upstream merge without conflicting, and the
+# mirror is where they run. Pruning only .forgejo keeps `git merge upstream/main`
+# clean.
+#
+# This file lives in .forgejo/workflows, which GitHub never reads - and the
+# github branch carries no .forgejo at all - so the mirror cannot loop.
+#
+# ONE-TIME MIGRATION: github.com/pillarsdotnet/CrossInk already carries
+# unmirrored history, so the very first run of this workflow will NOT be a
+# fast-forward and will fail. Do that first push by hand with --force, then
+# every later run appends normally. See .forgejo/README.md.
+#
+# Needs secret MIRROR_TOKEN: a GitHub token with repo and workflow scope (set
+# as a user-level Actions secret, so every repo sees it). The push of the
+# github branch back to this repository uses the job's own token.
+name: Mirror
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  mirror:
+    # The runner's default docker image carries git; git-filter-repo is one
+    # apt package on top.
+    runs-on: docker
+    steps:
+      - name: Install git-filter-repo
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            git-filter-repo
+      - name: Prune .forgejo from history onto the github branch
+        run: |
+          git clone --branch "$GITHUB_REF_NAME" \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" src
+          cd src
+          # No reset to GITHUB_SHA: filter-repo insists on a truly fresh clone
+          # (a single reflog entry), and a reset adds a second. If the branch
+          # moved on while this job queued, rewriting the newer tip just does
+          # the next run's work early; every push stays a fast-forward.
+          git filter-repo --invert-paths --path .forgejo
+      - name: Publish the github branch on Forgejo
+        env:
+          FORGEJO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        working-directory: src
+        run: |
+          git push \
+            "https://${GITHUB_ACTOR}:${FORGEJO_TOKEN}@${GITHUB_SERVER_URL#https://}/${GITHUB_REPOSITORY}.git" \
+            "HEAD:refs/heads/github"
+      - name: Push the github branch to the GitHub mirror
+        env:
+          MIRROR_TOKEN: ${{ secrets.MIRROR_TOKEN }}
+        working-directory: src
+        run: |
+          git push \
+            "https://x-access-token:${MIRROR_TOKEN}@github.com/$GITHUB_REPOSITORY.git" \
+            "HEAD:refs/heads/main"
