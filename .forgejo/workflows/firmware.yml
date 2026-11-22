@@ -29,9 +29,20 @@
 # The two artifact steps are the exception: the actions artifact protocol has
 # no curl equivalent, so both jobs install nodejs (24.x in 26.10) for them.
 # Without it the firmware builds for five minutes and then the upload dies with
-# `exec: "node": executable file not found in $PATH`. That is how this was
-# found - the workflow had never been allowed to run to completion before
-# 2026-11-22, because it only triggers on a push to main or a dispatch.
+# `exec: "node": executable file not found in $PATH`.
+#
+# They must also be Forgejo's forks of the two actions, by explicit URL. The
+# GitHub originals refuse to run anywhere but github.com:
+#
+#     @actions/artifact v2.0.0+, upload-artifact@v4+ and download-artifact@v4+
+#     are not currently supported on GHES.
+#
+# Forgejo implements the v4 artifact protocol; its forks are the same actions
+# with that server check dropped. Keep the two on the same major version.
+#
+# Both of these were found on 2026-11-22, the first time this workflow was
+# allowed to run to completion - it triggers only on a push to main or a
+# dispatch, and until then it had only ever been cancelled.
 #
 # Needs no extra secret: the release upload uses the job's own GITHUB_TOKEN.
 name: Firmware
@@ -129,7 +140,7 @@ jobs:
           fi
 
       - name: Upload build artifact
-        uses: actions/upload-artifact@v4
+        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
         with:
           name: firmware-${{ matrix.environment }}
           path: out/*.bin
@@ -149,7 +160,7 @@ jobs:
             ca-certificates curl jq nodejs
 
       - name: Download firmware artifacts
-        uses: actions/download-artifact@v4
+        uses: https://code.forgejo.org/forgejo/download-artifact@v4
         with:
           pattern: firmware-*
           merge-multiple: true
