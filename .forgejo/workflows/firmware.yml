@@ -26,6 +26,13 @@
 # no node, so the checkout is plain git and the release upload is curl against
 # the Forgejo API, as in the packaging repositories here.
 #
+# The two artifact steps are the exception: the actions artifact protocol has
+# no curl equivalent, so both jobs install nodejs (24.x in 26.10) for them.
+# Without it the firmware builds for five minutes and then the upload dies with
+# `exec: "node": executable file not found in $PATH`. That is how this was
+# found - the workflow had never been allowed to run to completion before
+# 2026-11-22, because it only triggers on a push to main or a dispatch.
+#
 # Needs no extra secret: the release upload uses the job's own GITHUB_TOKEN.
 name: Firmware
 
@@ -66,7 +73,8 @@ jobs:
         run: |
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            git ca-certificates curl python3 python3-pip python3-venv xz-utils
+            git ca-certificates curl nodejs python3 python3-pip python3-venv \
+            xz-utils
 
       - name: Clone
         run: |
@@ -138,7 +146,7 @@ jobs:
         run: |
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            ca-certificates curl jq
+            ca-certificates curl jq nodejs
 
       - name: Download firmware artifacts
         uses: actions/download-artifact@v4
