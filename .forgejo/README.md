@@ -41,7 +41,7 @@ push fails.
 `MIRROR_TOKEN` is a **user-level** Actions secret shared by every repository
 here, so this one inherits it as created — there is nothing to add per-repo.
 The same two names are used by `epub-shrink`, `python-mashumaro` and
-`kubuntu_bootstrap_ansible`, the other repositories that mirror without
+`bobbalisa_public`, the other repositories that mirror without
 publishing to the Debian registry.
 
 | Name | Scope | Used by |
