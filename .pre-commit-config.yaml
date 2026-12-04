@@ -1,0 +1,25 @@
+# Copyright (c) 2026 Robert August Vincent II <pillarsdotnet@gmail.com>
+# Co-author: Claude Code.
+# yamllint over this repository's OWN CI definitions, and nothing else.
+#
+# The estate's other repositories run pre-commit across every file they hold,
+# because everything they hold is theirs. This one also carries code from
+# upstream, and linting that would report other people's YAML: measured on
+# 2026-12-03, an unscoped run over the eight repositories in this position
+# reports 719 findings, 600 of them in one repository and none of them ours.
+# The files pattern keeps the check on .forgejo, where a finding is ours to
+# fix.
+#
+# The gap was not theoretical. An over-long line added to a workflow here on
+# 2026-12-03 went unnoticed, while the identical line failed the lint job in
+# every repository that does run yamllint.
+#
+# Setup:   pre-commit install        (installs the git hook)
+# Run all: pre-commit run --all-files
+# Bump:    pre-commit autoupdate
+repos:
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.38.0
+    hooks:
+      - id: yamllint
+        files: ^\.forgejo/.*\.ya?ml$
