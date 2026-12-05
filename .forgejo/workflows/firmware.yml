@@ -56,6 +56,25 @@ on:
       - "docs/**"
       - "site/**"
       - ".github/**"
+      # LINT CONFIGURATION CANNOT CHANGE THE PACKAGE: every entry below is
+      # read by pre-commit, or by a tool pre-commit runs, and by nothing the
+      # build touches. Without them a `pre-commit autoupdate` rebuilds and
+      # republishes this package to announce that a hook version changed. The
+      # list is the same in every repository here, entries included for tools
+      # this one does not use, so the repository that gains Vale next month is
+      # already covered and the list stays greppable across all of them.
+      #
+      # .gitattributes is only safe to ignore while it carries no export-ignore,
+      # which would change what `git archive` puts in a source package. None of
+      # these use one; adding one means taking that entry back out.
+      - ".editorconfig"
+      - ".gitattributes"
+      - ".markdownlint.yaml"
+      - ".pre-commit-config.yaml"
+      - ".shellcheckrc"
+      - ".vale.ini"
+      - ".vale/**"
+      - ".yamllint"
   workflow_dispatch:
 
 env:
