@@ -3,12 +3,14 @@
 #include <BoardConfig.h>
 #include <HalClock.h>
 #include <HalFrontlight.h>
+#include <HalGPIO.h>
 #include <HalTiltSensor.h>
 #include <I18n.h>
 #include <SdCardFontRegistry.h>
 #include <VectorFontSupport.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <iterator>
 #include <string>
@@ -286,6 +288,63 @@ inline std::vector<StrId> homeThemeValues() {
   return {VALUES, VALUES + count};
 }
 
+// X3 panel source-drive (VDH/VDL) levels, vendor full drive first. These are
+// raw register values rather than indexes, so a settings file stays meaningful
+// if this table is ever reordered or trimmed, and the driver clamps anything
+// above the vendor value back down: a stored level can only under-drive.
+inline constexpr uint8_t X3_SOURCE_DRIVE_LEVELS[] = {
+    CrossPointSettings::X3_SOURCE_DRIVE_VENDOR, 0x38, 0x34, 0x30, 0x2C, 0x28};
+// One name per level, in the same order. The register value is appended to each
+// at build time rather than written into the name, so a label cannot come to
+// advertise a level other than the one it selects.
+inline constexpr const char* X3_SOURCE_DRIVE_NAMES[] = {"Full", "Light", "Mid", "Moderate", "Gentle", "Gentlest"};
+static_assert(std::size(X3_SOURCE_DRIVE_LEVELS) == std::size(X3_SOURCE_DRIVE_NAMES),
+              "every X3 source-drive level needs a name, and every name a level");
+
+// True for the levels the menu offers. A settings file carrying anything else
+// would drive the panel where no menu entry can show it, so fromJson() falls
+// back to the vendor default instead of programming it.
+inline bool isX3SourceDriveLevel(const uint8_t level) {
+  return std::find(std::begin(X3_SOURCE_DRIVE_LEVELS), std::end(X3_SOURCE_DRIVE_LEVELS), level) !=
+         std::end(X3_SOURCE_DRIVE_LEVELS);
+}
+
+// Panel drive tuning: trades contrast for less source-driver stress on a
+// ghosting-prone X3. Lives in the Display category, and isHiddenOnDevice()
+// keeps it off every other board, where the SDK ignores the level.
+//
+// The labels are deliberately not translated, as with the "pt" in
+// buildFontSizeSetting(): the register value is the setting. The menu's value
+// is an index into X3_SOURCE_DRIVE_LEVELS and the stored byte is the level
+// itself, so this entry carries a getter/setter instead of a valuePtr — which
+// is also why CrossPointSettings::toJson()/fromJson() persist it by hand.
+inline SettingInfo buildX3SourceVoltageSetting() {
+  SettingInfo s;
+  s.nameId = StrId::STR_X3_SOURCE_VOLTAGE;
+  s.type = SettingType::ENUM;
+  s.key = "x3SourceDrive";
+  s.category = StrId::STR_CAT_DISPLAY;
+  s.enumStringValues.reserve(std::size(X3_SOURCE_DRIVE_LEVELS));
+  for (size_t i = 0; i < std::size(X3_SOURCE_DRIVE_LEVELS); i++) {
+    char label[24];
+    snprintf(label, sizeof(label), "%s (0x%02X)", X3_SOURCE_DRIVE_NAMES[i], X3_SOURCE_DRIVE_LEVELS[i]);
+    s.enumStringValues.emplace_back(label);
+  }
+
+  s.valueGetter = []() -> uint8_t {
+    for (size_t i = 0; i < std::size(X3_SOURCE_DRIVE_LEVELS); i++) {
+      if (X3_SOURCE_DRIVE_LEVELS[i] == SETTINGS.x3SourceDrive) return static_cast<uint8_t>(i);
+    }
+    return 0;  // vendor full drive, and what fromJson() leaves an unlisted level at
+  };
+
+  s.valueSetter = [](const uint8_t v) {
+    if (v < std::size(X3_SOURCE_DRIVE_LEVELS)) SETTINGS.x3SourceDrive = X3_SOURCE_DRIVE_LEVELS[v];
+  };
+
+  return s;
+}
+
 using SettingVisitor = void (*)(void* context, SettingInfo& info);
 
 // Visits synchronously in list order. Borrowed references are valid only during
@@ -335,6 +394,11 @@ inline bool isHiddenOnDevice(const SettingInfo& s) {
     // power click (other touch boards) cover these shortcuts.
     case StrId::STR_LONG_PRESS_MENU:
       return BoardConfig::hasTouch();
+    // Panel drive tuning writes an X3 register the SDK ignores elsewhere, and
+    // the detection behind it is a boot probe (HalGPIO::begin), not a build
+    // flag — so it hides here rather than conditioning the base list.
+    case StrId::STR_X3_SOURCE_VOLTAGE:
+      return !gpio.deviceIsX3();
     default:
       return false;
   }

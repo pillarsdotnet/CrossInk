@@ -48,6 +48,12 @@ class HalDisplay {
   // (~770ms each on X3).
   void begin(bool seamless = false);
 
+  // X3 source-drive (VDH/VDL) level, applied at the next begin(). The vendor
+  // default is full drive; lower values under-drive only VDH/VDL for a gentler
+  // but weaker panel drive, and are clamped to the vendor value downstream. No
+  // effect on X4. Call before begin(): the voltages latch at POWER_ON.
+  void setX3SourceDriveLevel(uint8_t vdhVdl);
+
   // Display dimensions
   static constexpr uint16_t DISPLAY_WIDTH = EInkDisplay::DISPLAY_WIDTH;
   static constexpr uint16_t DISPLAY_HEIGHT = EInkDisplay::DISPLAY_HEIGHT;

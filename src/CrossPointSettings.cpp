@@ -114,6 +114,9 @@ void CrossPointSettings::toJson(JsonDocument& doc) const {
   doc["longPressMenuFunction"] = longPressMenuFunction;
   doc["shortPwrBtn"] = shortPwrBtn;
   doc["doublePwrBtn"] = doublePwrBtn;
+  // A raw panel register value, while its menu value is an index into
+  // X3_SOURCE_DRIVE_LEVELS, so the generic loop skips this one too.
+  doc["x3SourceDrive"] = x3SourceDrive;
 
   // Language -- managed by LanguageSelectActivity, not in SettingsList.
   // Stored as ISO code string ("EN", "DE", ...) for stability across enum reorders.
@@ -275,6 +278,11 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc) {
                                      : (doc["doubleClickPwrLight"] | (uint8_t)1) ? (uint8_t)PWR_FRONTLIGHT
                                                                                  : (uint8_t)IGNORE;
   doublePwrBtn = clamp(doc["doublePwrBtn"] | legacyDoublePwrBtn, (uint8_t)SHORT_PWRBTN_COUNT, defaultDoublePwrBtn());
+  // Held as the panel register value, so clamping against an option count would
+  // not do: a level that is not one of the offered ones goes back to the vendor
+  // default rather than reaching a panel where no menu entry could show it.
+  x3SourceDrive = doc["x3SourceDrive"] | (uint8_t)X3_SOURCE_DRIVE_VENDOR;
+  if (!isX3SourceDriveLevel(x3SourceDrive)) x3SourceDrive = X3_SOURCE_DRIVE_VENDOR;
   if (BoardConfig::hasHomeKey() && doc["homeButtonLongPressAction"].isNull() &&
       !doc["longPressMenuFunction"].isNull()) {
     static constexpr HomeButtonAction LEGACY[] = {HomeButtonAction::Sync,       HomeButtonAction::Ignore,

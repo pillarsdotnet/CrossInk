@@ -367,6 +367,19 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     return board == BoardConfig::Board::XteinkX4 || board == BoardConfig::Board::XteinkX3 ||
            board == BoardConfig::Board::XteinkX3Uc8279;
   }
+  // X3 panel source-drive (VDH/VDL) level, held as the raw register value the
+  // driver programs. Vendor full drive is the default; lower levels under-drive
+  // only VDH/VDL to reduce source-driver stress on a ghosting-prone panel,
+  // trading contrast and some ghosting for it. The driver clamps to the vendor
+  // value, so this can only ever under-drive, never over-stress. Ignored on X4.
+  //
+  // Saved and loaded by hand in toJson()/fromJson(): the menu's value is an
+  // index into X3_SOURCE_DRIVE_LEVELS while the byte here is a register value,
+  // so the generic ENUM loop — which clamps a loaded value to the option count —
+  // would reject every level but one. See buildX3SourceVoltageSetting() and
+  // Uc8253X3Driver::setSourceDriveLevel().
+  static constexpr uint8_t X3_SOURCE_DRIVE_VENDOR = 0x3F;
+  uint8_t x3SourceDrive = X3_SOURCE_DRIVE_VENDOR;
   // Use book's embedded CSS styles for EPUB rendering (1 = enabled, 0 = disabled)
   uint8_t embeddedStyle = 1;
   // Book-embedded @font-face fonts (PublisherFonts); PSRAM boards only.

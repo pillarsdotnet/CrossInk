@@ -652,6 +652,11 @@ void setupDisplayAndFonts(bool seamless = false) {
   }
 #endif
 
+  // Apply the configured X3 source-drive voltage before begin() latches it at
+  // POWER_ON (no-op on X4). The SD-mount-failure path gets here before
+  // SETTINGS.loadFromFile(), so it drives at the vendor default.
+  display.setX3SourceDriveLevel(SETTINGS.x3SourceDrive);
+
   display.begin(seamless);
   renderer.begin();
   activityManager.begin();
