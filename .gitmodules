@@ -1,4 +1,10 @@
 [submodule "freeink-sdk"]
 	path = freeink-sdk
-	url = https://github.com/Free-Ink/freeink-sdk.git
+	# THIS INSTANCE, not Free-Ink and not a GitHub fork. The forge copy carries
+	# two branches: `upstream`, a plain copy of Free-Ink/freeink-sdk `main`, and
+	# `main`, which is that plus the two X3 source-drive commits this build
+	# needs. Pointing at Free-Ink directly would drop those; pointing at
+	# github.com/pillarsdotnet/freeink-sdk would make a personal GitHub fork a
+	# build dependency, which is what hosting it here removes.
+	url = https://forgejo.bobbalisa.org/pillarsdotnet/freeink-sdk.git
 	branch = main
